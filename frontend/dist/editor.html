@@ -1,0 +1,668 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Scene Editor - Agentic Video Editor</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <style>
+    body { font-family: 'Inter', sans-serif; }
+    .scene-item { transition: all 0.2s; }
+    .scene-item:hover { background-color: #f3f4f6; }
+    .scene-item.active { background-color: #eef2ff; border-color: #6366f1; }
+    .progress-bar { transition: width 0.3s ease; }
+    .tab-btn.active { border-bottom: 2px solid #6366f1; color: #6366f1; }
+  </style>
+</head>
+<body class="bg-gray-100 h-screen flex flex-col">
+  <!-- Header -->
+  <header class="bg-white border-b px-6 py-4">
+    <div class="flex items-center justify-between">
+      <div class="flex items-center gap-4">
+        <a href="/" class="text-gray-600 hover:text-gray-900">
+          <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10 19l-7-7m0 0l7-7m-7 7h18"/>
+          </svg>
+        </a>
+        <div>
+          <h1 class="text-xl font-semibold">Scene Editor</h1>
+          <p id="projectInfo" class="text-sm text-gray-500">Loading...</p>
+        </div>
+      </div>
+      <div class="flex items-center gap-3">
+        <span id="apiStatus" class="flex items-center text-sm text-gray-500">
+          <span class="w-2 h-2 bg-gray-400 rounded-full mr-2"></span>
+          Checking...
+        </span>
+        <span id="demoBadge" class="hidden px-2 py-1 bg-yellow-100 text-yellow-800 text-xs rounded-full">DEMO MODE</span>
+        <button id="exportBtn" class="bg-indigo-600 text-white px-4 py-2 rounded-lg hover:bg-indigo-700 disabled:bg-gray-300 disabled:cursor-not-allowed">
+          Export Video
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- Main Content -->
+  <div class="flex-1 flex overflow-hidden">
+    <!-- Left Panel - Scene List -->
+    <div class="w-80 bg-white border-r overflow-y-auto">
+      <div class="p-4 border-b">
+        <h2 class="font-semibold text-gray-700">Scenes</h2>
+        <p id="sceneCount" class="text-sm text-gray-500">0 scenes</p>
+      </div>
+      <div id="sceneList" class="divide-y">
+        <div class="p-8 text-center text-gray-500">
+          <svg class="w-12 h-12 mx-auto mb-3 text-gray-300" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M7 4v16M17 4v16M3 8h4m10 0h4M3 12h18M3 16h4m10 0h4M4 20h16a1 1 0 001-1V5a1 1 0 00-1-1H4a1 1 0 00-1 1v14a1 1 0 001 1z"/>
+          </svg>
+          <p>No scenes yet</p>
+          <p class="text-sm">Upload a document to generate scenes</p>
+        </div>
+      </div>
+    </div>
+
+    <!-- Center Panel - Video Preview -->
+    <div class="flex-1 p-6 flex flex-col">
+      <div id="videoContainer" class="flex-1 bg-black rounded-lg flex items-center justify-center">
+        <div class="text-center text-gray-400">
+          <svg class="w-16 h-16 mx-auto mb-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M14.752 11.168l-3.197-2.132A1 1 0 0010 9.87v4.263a1 1 0 001.555.832l3.197-2.132a1 1 0 000-1.664z"/>
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/>
+          </svg>
+          <p class="text-lg">Select a scene to preview</p>
+        </div>
+      </div>
+    </div>
+
+    <!-- Right Panel - Scene Editor -->
+    <div class="w-96 bg-white border-l overflow-y-auto">
+      <div id="editorPanel">
+        <div class="p-8 text-center text-gray-500">
+          <svg class="w-12 h-12 mx-auto mb-3 text-gray-300" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z"/>
+          </svg>
+          <p>Select a scene to edit</p>
+        </div>
+      </div>
+
+      <!-- Jobs Panel -->
+      <div id="jobsPanel" class="border-t p-4 hidden">
+        <h3 class="font-semibold text-gray-700 mb-3">Background Jobs</h3>
+        <div id="jobsList" class="space-y-2"></div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    // ============================================
+    // CONFIGURATION
+    // ============================================
+    let API_BASE_URL = localStorage.getItem('apiUrl') || 'http://localhost:8000/api/v1';
+    const urlParams = new URLSearchParams(window.location.search);
+    const isDemoMode = urlParams.get('demo') === 'true' || localStorage.getItem('demoMode') === 'true';
+    
+    // Get document info
+    const documentId = localStorage.getItem('documentId');
+    const filename = localStorage.getItem('filename') || 'Untitled';
+    const tone = localStorage.getItem('tone') || 'conversational';
+    
+    // State
+    let scenes = [];
+    let selectedSceneId = null;
+    let projectId = localStorage.getItem('projectId');
+    let activeJobs = [];
+    let apiConnected = false;
+
+    // ============================================
+    // INITIALIZATION
+    // ============================================
+    document.addEventListener('DOMContentLoaded', () => {
+      document.getElementById('projectInfo').textContent = `Document: ${filename}`;
+      
+      if (isDemoMode) {
+        document.getElementById('demoBadge').classList.remove('hidden');
+        document.getElementById('apiStatus').innerHTML = '<span class="w-2 h-2 bg-yellow-500 rounded-full mr-2"></span>Demo Mode';
+        loadDemoScenes();
+      } else if (!documentId) {
+        window.location.href = '/';
+        return;
+      } else {
+        checkApiStatus();
+        if (!projectId) {
+          initializeProject();
+        } else {
+          loadScenes();
+          setInterval(pollJobs, 2000);
+        }
+      }
+      
+      document.getElementById('exportBtn').addEventListener('click', exportVideo);
+    });
+
+    // ============================================
+    // DEMO MODE
+    // ============================================
+    function loadDemoScenes() {
+      scenes = JSON.parse(localStorage.getItem('demoScenes') || '[]');
+      if (scenes.length === 0) {
+        scenes = [
+          {
+            scene_id: 1,
+            title: "Introduction",
+            script: "Welcome to our presentation. Today we'll explore the fascinating world of AI-powered video creation. Our system transforms documents into engaging videos automatically.",
+            status: "video_rendered",
+            duration: 12.5,
+            visual_path: null,
+            voice_path: null,
+            video_path: null
+          },
+          {
+            scene_id: 2,
+            title: "How It Works",
+            script: "The process is simple. First, upload your document. Our AI agents analyze the content and break it into logical scenes. Each scene gets a custom script, visual, and voice narration.",
+            status: "voice_generated",
+            duration: 18.3,
+            visual_path: null,
+            voice_path: null,
+            video_path: null
+          },
+          {
+            scene_id: 3,
+            title: "Key Features",
+            script: "Our modular editing system means you can change any scene without regenerating everything. Edit the script, and only that scene's components are updated.",
+            status: "visual_generated",
+            duration: 15.7,
+            visual_path: null,
+            voice_path: null,
+            video_path: null
+          },
+          {
+            scene_id: 4,
+            title: "Export & Share",
+            script: "Once you're satisfied, export your video in high quality. Share it anywhere - social media, presentations, or your website.",
+            status: "script_generated",
+            duration: 10.2,
+            visual_path: null,
+            voice_path: null,
+            video_path: null
+          }
+        ];
+      }
+      renderSceneList();
+      document.getElementById('sceneCount').textContent = `${scenes.length} scenes`;
+      document.getElementById('exportBtn').disabled = false;
+    }
+
+    // ============================================
+    // API STATUS
+    // ============================================
+    async function checkApiStatus() {
+      const statusEl = document.getElementById('apiStatus');
+      try {
+        const controller = new AbortController();
+        const timeoutId = setTimeout(() => controller.abort(), 3000);
+        
+        const response = await fetch(`${API_BASE_URL}/health`, { 
+          mode: 'cors',
+          signal: controller.signal
+        });
+        
+        clearTimeout(timeoutId);
+        
+        if (response.ok) {
+          apiConnected = true;
+          statusEl.innerHTML = '<span class="w-2 h-2 bg-green-500 rounded-full mr-2"></span>Connected';
+          statusEl.className = 'flex items-center text-sm text-green-600';
+        } else {
+          throw new Error('API error');
+        }
+      } catch (error) {
+        apiConnected = false;
+        statusEl.innerHTML = '<span class="w-2 h-2 bg-red-500 rounded-full mr-2"></span>Offline';
+        statusEl.className = 'flex items-center text-sm text-red-600';
+      }
+    }
+
+    // ============================================
+    // PROJECT INITIALIZATION
+    // ============================================
+    async function initializeProject() {
+      try {
+        const response = await fetch(`${API_BASE_URL}/generate-scenes?document_id=${documentId}&tone=${tone}`, {
+          method: 'POST',
+          mode: 'cors'
+        });
+        
+        if (response.ok) {
+          const data = await response.json();
+          projectId = data.project_id;
+          localStorage.setItem('projectId', projectId);
+          loadScenes();
+          setInterval(pollJobs, 2000);
+        } else {
+          showError('Failed to create project');
+        }
+      } catch (error) {
+        showError('API connection failed. Check configuration in footer of upload page.');
+      }
+    }
+
+    // ============================================
+    // LOAD SCENES
+    // ============================================
+    async function loadScenes() {
+      if (!projectId) return;
+      
+      try {
+        const response = await fetch(`${API_BASE_URL}/scenes?project_id=${projectId}`, {
+          mode: 'cors'
+        });
+        
+        if (response.ok) {
+          const data = await response.json();
+          scenes = data.scenes || [];
+          renderSceneList();
+          document.getElementById('sceneCount').textContent = `${scenes.length} scenes`;
+          document.getElementById('exportBtn').disabled = scenes.length === 0;
+        }
+      } catch (error) {
+        console.error('Error loading scenes:', error);
+      }
+    }
+
+    // ============================================
+    // RENDER SCENE LIST
+    // ============================================
+    function renderSceneList() {
+      const container = document.getElementById('sceneList');
+      
+      if (scenes.length === 0) {
+        container.innerHTML = `
+          <div class="p-8 text-center text-gray-500">
+            <svg class="w-12 h-12 mx-auto mb-3 text-gray-300" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M7 4v16M17 4v16M3 8h4m10 0h4M3 12h18M3 16h4m10 0h4M4 20h16a1 1 0 001-1V5a1 1 0 00-1-1H4a1 1 0 00-1 1v14a1 1 0 001 1z"/>
+            </svg>
+            <p>No scenes yet</p>
+            <p class="text-sm">Generating scenes...</p>
+          </div>
+        `;
+        return;
+      }
+
+      container.innerHTML = scenes.map((scene, index) => `
+        <div class="scene-item p-4 cursor-pointer border-l-4 border-transparent ${selectedSceneId === scene.scene_id ? 'active' : ''}" 
+             onclick="selectScene(${scene.scene_id})">
+          <div class="flex items-center gap-3">
+            <div class="w-8 h-8 bg-indigo-100 rounded-full flex items-center justify-center text-sm font-medium text-indigo-600">
+              ${index + 1}
+            </div>
+            <div class="flex-1 min-w-0">
+              <p class="font-medium text-gray-900 truncate">${scene.title}</p>
+              <div class="flex items-center gap-2 text-xs text-gray-500">
+                ${getStatusBadge(scene.status)}
+                ${scene.duration ? `<span>${Math.round(scene.duration)}s</span>` : ''}
+              </div>
+            </div>
+            ${scene.video_path ? '<svg class="w-4 h-4 text-green-500" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"/></svg>' : ''}
+          </div>
+        </div>
+      `).join('');
+    }
+
+    function getStatusBadge(status) {
+      const colors = {
+        'pending': 'bg-gray-100 text-gray-600',
+        'script_generated': 'bg-yellow-100 text-yellow-700',
+        'fact_checked': 'bg-blue-100 text-blue-700',
+        'visual_generated': 'bg-purple-100 text-purple-700',
+        'voice_generated': 'bg-pink-100 text-pink-700',
+        'video_rendered': 'bg-green-100 text-green-700',
+        'error': 'bg-red-100 text-red-700'
+      };
+      return `<span class="px-2 py-0.5 rounded text-xs ${colors[status] || colors.pending}">${status.replace(/_/g, ' ')}</span>`;
+    }
+
+    // ============================================
+    // SELECT SCENE
+    // ============================================
+    function selectScene(sceneId) {
+      selectedSceneId = sceneId;
+      renderSceneList();
+      renderEditor();
+      renderVideoPreview();
+    }
+
+    // ============================================
+    // RENDER EDITOR
+    // ============================================
+    function renderEditor() {
+      const scene = scenes.find(s => s.scene_id === selectedSceneId);
+      const container = document.getElementById('editorPanel');
+      
+      if (!scene) {
+        container.innerHTML = `
+          <div class="p-8 text-center text-gray-500">
+            <svg class="w-12 h-12 mx-auto mb-3 text-gray-300" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z"/>
+            </svg>
+            <p>Select a scene to edit</p>
+          </div>
+        `;
+        return;
+      }
+
+      const isDemo = isDemoMode;
+
+      container.innerHTML = `
+        <div class="p-4">
+          <h2 class="text-lg font-semibold mb-1">${scene.title}</h2>
+          <p class="text-sm text-gray-500 mb-4">Scene ${scene.scene_id}</p>
+          
+          <!-- Tabs -->
+          <div class="flex border-b mb-4">
+            <button class="tab-btn active px-4 py-2 text-sm font-medium" onclick="switchTab('script')">Script</button>
+            <button class="tab-btn px-4 py-2 text-sm font-medium text-gray-500" onclick="switchTab('visual')">Visual</button>
+            <button class="tab-btn px-4 py-2 text-sm font-medium text-gray-500" onclick="switchTab('voice')">Voice</button>
+          </div>
+          
+          <!-- Script Tab -->
+          <div id="tab-script" class="tab-content">
+            <label class="block text-sm font-medium text-gray-700 mb-2">Narration Script</label>
+            <textarea id="scriptInput" class="w-full h-48 p-3 border rounded-lg font-mono text-sm" 
+              placeholder="Enter script..." ${isDemo ? '' : ''}>${scene.script || ''}</textarea>
+            <div class="flex justify-between mt-2 text-xs text-gray-500">
+              <span>${(scene.script || '').split(/\s+/).filter(Boolean).length} words</span>
+              <span>~${Math.round(((scene.script || '').split(/\s+/).filter(Boolean).length / 130) * 60)}s</span>
+            </div>
+            <button onclick="saveScript()" class="mt-3 w-full bg-indigo-600 text-white py-2 rounded-lg hover:bg-indigo-700 ${isDemo ? 'opacity-50' : ''}">
+              ${isDemo ? 'Save Script (Demo)' : 'Save Script'}
+            </button>
+          </div>
+          
+          <!-- Visual Tab -->
+          <div id="tab-visual" class="tab-content hidden">
+            ${scene.visual_path ? `
+              <img src="${API_BASE_URL.replace('/api/v1', '')}/storage/images/${scene.visual_path}" 
+                   class="w-full rounded-lg mb-4" alt="Scene visual">
+            ` : '<div class="aspect-video bg-gray-100 rounded-lg flex items-center justify-center mb-4"><p class="text-gray-400">No visual generated yet</p></div>'}
+            <button onclick="regenerateVisual()" class="w-full border border-indigo-600 text-indigo-600 py-2 rounded-lg hover:bg-indigo-50 ${isDemo ? 'opacity-50' : ''}">
+              ${isDemo ? 'Regenerate Visual (Demo)' : 'Regenerate Visual'}
+            </button>
+          </div>
+          
+          <!-- Voice Tab -->
+          <div id="tab-voice" class="tab-content hidden">
+            ${scene.voice_path ? `
+              <audio controls class="w-full mb-4">
+                <source src="${API_BASE_URL.replace('/api/v1', '')}/storage/audio/${scene.voice_path}" type="audio/mpeg">
+              </audio>
+            ` : '<div class="p-8 bg-gray-100 rounded-lg text-center mb-4"><p class="text-gray-400">No voice generated yet</p></div>'}
+            <button onclick="regenerateVoice()" class="w-full border border-indigo-600 text-indigo-600 py-2 rounded-lg hover:bg-indigo-50 ${isDemo ? 'opacity-50' : ''}">
+              ${isDemo ? 'Regenerate Voice (Demo)' : 'Regenerate Voice'}
+            </button>
+          </div>
+        </div>
+      `;
+    }
+
+    function switchTab(tab) {
+      document.querySelectorAll('.tab-btn').forEach(btn => {
+        btn.classList.remove('active');
+        btn.classList.add('text-gray-500');
+      });
+      event.target.classList.add('active');
+      event.target.classList.remove('text-gray-500');
+      
+      document.querySelectorAll('.tab-content').forEach(content => content.classList.add('hidden'));
+      document.getElementById(`tab-${tab}`).classList.remove('hidden');
+    }
+
+    // ============================================
+    // SAVE SCRIPT
+    // ============================================
+    async function saveScript() {
+      if (isDemoMode) {
+        const script = document.getElementById('scriptInput').value;
+        const scene = scenes.find(s => s.scene_id === selectedSceneId);
+        if (scene) {
+          scene.script = script;
+          alert('Demo: Script saved locally (no backend connection)');
+        }
+        return;
+      }
+
+      const script = document.getElementById('scriptInput').value;
+      
+      try {
+        const response = await fetch(`${API_BASE_URL}/edit-scene?project_id=${projectId}`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          mode: 'cors',
+          body: JSON.stringify({
+            scene_id: selectedSceneId,
+            script: script
+          })
+        });
+        
+        if (response.ok) {
+          const data = await response.json();
+          alert('Script saved! Regeneration queued.');
+          
+          data.jobs_queued.forEach(job => {
+            activeJobs.push({
+              job_id: job.job_id,
+              type: job.type,
+              scene_id: selectedSceneId,
+              progress: 0
+            });
+          });
+          
+          renderJobs();
+        }
+      } catch (error) {
+        alert('Error saving script: ' + error.message);
+      }
+    }
+
+    // ============================================
+    // REGENERATE
+    // ============================================
+    async function regenerateVisual() {
+      if (isDemoMode) {
+        alert('Demo: Visual regeneration simulated');
+        return;
+      }
+
+      const scene = scenes.find(s => s.scene_id === selectedSceneId);
+      if (!scene) return;
+      
+      try {
+        const response = await fetch(`${API_BASE_URL}/generate-visuals?project_id=${projectId}&scene_id=${selectedSceneId}&script=${encodeURIComponent(scene.script)}&scene_title=${encodeURIComponent(scene.title)}`, {
+          method: 'POST',
+          mode: 'cors'
+        });
+        
+        if (response.ok) {
+          const data = await response.json();
+          alert('Visual generation queued!');
+          activeJobs.push({
+            job_id: data.job_id,
+            type: 'visual',
+            scene_id: selectedSceneId,
+            progress: 0
+          });
+          renderJobs();
+        }
+      } catch (error) {
+        alert('Error: ' + error.message);
+      }
+    }
+
+    async function regenerateVoice() {
+      if (isDemoMode) {
+        alert('Demo: Voice regeneration simulated');
+        return;
+      }
+
+      const scene = scenes.find(s => s.scene_id === selectedSceneId);
+      if (!scene) return;
+      
+      try {
+        const response = await fetch(`${API_BASE_URL}/generate-voice?project_id=${projectId}&scene_id=${selectedSceneId}&script=${encodeURIComponent(scene.script)}`, {
+          method: 'POST',
+          mode: 'cors'
+        });
+        
+        if (response.ok) {
+          const data = await response.json();
+          alert('Voice generation queued!');
+          activeJobs.push({
+            job_id: data.job_id,
+            type: 'voice',
+            scene_id: selectedSceneId,
+            progress: 0
+          });
+          renderJobs();
+        }
+      } catch (error) {
+        alert('Error: ' + error.message);
+      }
+    }
+
+    // ============================================
+    // VIDEO PREVIEW
+    // ============================================
+    function renderVideoPreview() {
+      const scene = scenes.find(s => s.scene_id === selectedSceneId);
+      const container = document.getElementById('videoContainer');
+      
+      if (!scene || !scene.video_path) {
+        container.innerHTML = `
+          <div class="text-center text-gray-400">
+            <svg class="w-16 h-16 mx-auto mb-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M14.752 11.168l-3.197-2.132A1 1 0 0010 9.87v4.263a1 1 0 001.555.832l3.197-2.132a1 1 0 000-1.664z"/>
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/>
+            </svg>
+            <p class="text-lg">${scene ? 'Video not rendered yet' : 'Select a scene to preview'}</p>
+          </div>
+        `;
+        return;
+      }
+
+      container.innerHTML = `
+        <video controls class="max-w-full max-h-full">
+          <source src="${API_BASE_URL.replace('/api/v1', '')}/storage/videos/${scene.video_path}" type="video/mp4">
+        </video>
+      `;
+    }
+
+    // ============================================
+    // JOBS POLLING
+    // ============================================
+    async function pollJobs() {
+      if (activeJobs.length === 0 || !projectId) return;
+      
+      for (let job of activeJobs) {
+        if (job.status === 'completed' || job.status === 'failed') continue;
+        
+        try {
+          const response = await fetch(`${API_BASE_URL}/job-status/${job.job_id}`, { mode: 'cors' });
+          if (response.ok) {
+            const data = await response.json();
+            job.status = data.status;
+            job.progress = data.progress;
+            
+            if (data.status === 'completed') {
+              loadScenes();
+            }
+          }
+        } catch (error) {
+          console.error('Error polling job:', error);
+        }
+      }
+      
+      renderJobs();
+    }
+
+    function renderJobs() {
+      const panel = document.getElementById('jobsPanel');
+      const list = document.getElementById('jobsList');
+      
+      if (activeJobs.length === 0) {
+        panel.classList.add('hidden');
+        return;
+      }
+      
+      panel.classList.remove('hidden');
+      list.innerHTML = activeJobs.map(job => `
+        <div class="p-3 bg-gray-50 rounded-lg">
+          <div class="flex items-center justify-between mb-1">
+            <span class="text-sm font-medium capitalize">${job.type}</span>
+            <span class="text-xs ${job.status === 'completed' ? 'text-green-600' : job.status === 'failed' ? 'text-red-600' : 'text-blue-600'}">
+              ${job.status || 'processing'}
+            </span>
+          </div>
+          <div class="w-full bg-gray-200 rounded-full h-1.5">
+            <div class="bg-indigo-600 h-1.5 rounded-full progress-bar" style="width: ${job.progress || 0}%"></div>
+          </div>
+        </div>
+      `).join('');
+    }
+
+    // ============================================
+    // EXPORT VIDEO
+    // ============================================
+    async function exportVideo() {
+      if (isDemoMode) {
+        alert('Demo: Export simulated. In production, this would compile all scenes into a final video.');
+        return;
+      }
+
+      if (!projectId) return;
+      
+      try {
+        const response = await fetch(`${API_BASE_URL}/export-video`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          mode: 'cors',
+          body: JSON.stringify({
+            project_id: projectId,
+            format: 'mp4',
+            quality: 'high',
+            include_subtitles: true
+          })
+        });
+        
+        if (response.ok) {
+          const data = await response.json();
+          alert('Video export queued! Check jobs panel for progress.');
+          activeJobs.push({
+            job_id: data.export_id,
+            type: 'export',
+            progress: 0
+          });
+          renderJobs();
+        }
+      } catch (error) {
+        alert('Error exporting: ' + error.message);
+      }
+    }
+
+    // ============================================
+    // ERROR HANDLING
+    // ============================================
+    function showError(message) {
+      document.getElementById('sceneList').innerHTML = `
+        <div class="p-8 text-center text-red-500">
+          <svg class="w-12 h-12 mx-auto mb-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4m0 4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/>
+          </svg>
+          <p>${message}</p>
+          <a href="/" class="text-indigo-600 hover:underline mt-2 inline-block">Go back</a>
+        </div>
+      `;
+    }
+  </script>
+</body>
+</html>

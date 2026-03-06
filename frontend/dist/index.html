@@ -1,0 +1,559 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Agentic Video Editor</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <style>
+    body { font-family: 'Inter', sans-serif; }
+    .gradient-bg { background: linear-gradient(135deg, #667eea 0%, #764ba2 100%); }
+    @keyframes slideIn {
+      from { opacity: 0; transform: translateY(20px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+    .slide-in { animation: slideIn 0.5s ease-out; }
+    .drag-active { border-color: #6366f1 !important; background-color: rgba(99, 102, 241, 0.05) !important; }
+    .progress-bar { transition: width 0.3s ease; }
+  </style>
+</head>
+<body class="bg-gray-50 min-h-screen">
+  <!-- Navigation -->
+  <nav class="bg-white shadow-sm border-b">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+      <div class="flex justify-between h-16">
+        <div class="flex items-center">
+          <svg class="w-8 h-8 text-indigo-600 mr-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 10l4.553-2.276A1 1 0 0121 8.618v6.764a1 1 0 01-1.447.894L15 14M5 18h8a2 2 0 002-2V8a2 2 0 00-2-2H5a2 2 0 00-2 2v8a2 2 0 002 2z"/>
+          </svg>
+          <span class="text-xl font-bold text-gray-900">Agentic Video Editor</span>
+        </div>
+        <div class="flex items-center space-x-4">
+          <span id="apiStatus" class="flex items-center text-sm">
+            <span class="w-2 h-2 bg-gray-400 rounded-full mr-2"></span>
+            Checking API...
+          </span>
+        </div>
+      </div>
+    </div>
+  </nav>
+
+  <!-- Hero Section -->
+  <section class="gradient-bg text-white py-16">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 text-center">
+      <h1 class="text-4xl md:text-5xl font-bold mb-4">AI-Powered Video Creation</h1>
+      <p class="text-lg md:text-xl mb-6 max-w-2xl mx-auto opacity-90">
+        Transform documents into engaging videos with our intelligent agent-based pipeline.
+      </p>
+    </div>
+  </section>
+
+  <!-- Main Upload Section -->
+  <section class="py-12">
+    <div class="max-w-3xl mx-auto px-4 sm:px-6 lg:px-8">
+      <div class="bg-white rounded-xl shadow-lg p-8">
+        <h2 class="text-2xl font-bold mb-6 text-center">Upload Your Document</h2>
+        
+        <!-- File Upload Zone -->
+        <div 
+          id="dropZone"
+          class="border-2 border-dashed border-gray-300 rounded-xl p-10 text-center transition-all cursor-pointer hover:border-indigo-500 hover:bg-indigo-50"
+          role="button"
+          tabindex="0"
+          aria-label="Click to browse files or drag and drop"
+        >
+          <input 
+            type="file" 
+            id="fileInput" 
+            class="hidden" 
+            accept=".pdf,.docx,.txt,.doc,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document,text/plain,application/msword"
+          >
+          <svg class="w-16 h-16 text-gray-400 mx-auto mb-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M7 16a4 4 0 01-.88-7.903A5 5 0 1115.9 6L16 6a5 5 0 011 9.9M15 13l-3-3m0 0l-3 3m3-3v12"/>
+          </svg>
+          <p class="text-lg text-gray-600 mb-2">Click to browse files from your computer</p>
+          <p class="text-sm text-gray-400">or drag and drop files here</p>
+          <p class="text-xs text-gray-400 mt-2">Supports: PDF, DOCX, TXT (max 10MB)</p>
+        </div>
+
+        <!-- Selected File Display -->
+        <div id="fileDisplay" class="hidden mt-4 p-4 bg-gray-50 rounded-lg border">
+          <div class="flex items-center justify-between">
+            <div class="flex items-center">
+              <svg class="w-8 h-8 text-indigo-500 mr-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/>
+              </svg>
+              <div>
+                <p id="fileName" class="font-medium text-gray-900"></p>
+                <p id="fileSize" class="text-sm text-gray-500"></p>
+              </div>
+            </div>
+            <button id="removeFile" class="text-red-500 hover:text-red-700 p-2" title="Remove file">
+              <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/>
+              </svg>
+            </button>
+          </div>
+        </div>
+
+        <!-- Tone Selection -->
+        <div class="mt-6">
+          <label class="block text-sm font-medium text-gray-700 mb-2">Narration Tone</label>
+          <select id="toneSelect" class="w-full p-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500">
+            <option value="conversational">Conversational - Friendly and engaging</option>
+            <option value="technical">Technical - Precise with industry terms</option>
+            <option value="beginner">Beginner-friendly - Simple explanations</option>
+            <option value="formal">Formal - Professional, academic style</option>
+            <option value="humorous">Humorous - Lighthearted and fun</option>
+          </select>
+        </div>
+
+        <!-- Upload Progress -->
+        <div id="uploadProgress" class="hidden mt-6">
+          <div class="flex items-center justify-between mb-2">
+            <span class="text-sm font-medium text-gray-700">Uploading...</span>
+            <span id="progressPercent" class="text-sm text-gray-500">0%</span>
+          </div>
+          <div class="w-full bg-gray-200 rounded-full h-2.5">
+            <div id="progressBar" class="bg-indigo-600 h-2.5 rounded-full progress-bar" style="width: 0%"></div>
+          </div>
+        </div>
+
+        <!-- Action Buttons -->
+        <div class="mt-6 flex gap-4">
+          <button 
+            id="uploadBtn" 
+            disabled
+            class="flex-1 bg-indigo-600 text-white py-3 px-6 rounded-lg font-semibold hover:bg-indigo-700 disabled:bg-gray-300 disabled:cursor-not-allowed transition"
+          >
+            Upload Document
+          </button>
+          <button 
+            id="demoBtn"
+            class="border border-gray-300 text-gray-700 py-3 px-6 rounded-lg font-semibold hover:bg-gray-50 transition"
+          >
+            Try Demo
+          </button>
+        </div>
+
+        <!-- Status Message -->
+        <div id="statusMessage" class="hidden mt-4 p-4 rounded-lg"></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Features Section -->
+  <section class="py-16 bg-gray-100">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+      <h2 class="text-3xl font-bold text-center mb-12">How It Works</h2>
+      <div class="grid md:grid-cols-4 gap-6">
+        <div class="bg-white p-6 rounded-xl shadow-sm text-center slide-in">
+          <div class="w-12 h-12 bg-indigo-100 rounded-full flex items-center justify-center mx-auto mb-4">
+            <span class="text-xl font-bold text-indigo-600">1</span>
+          </div>
+          <h3 class="font-semibold mb-2">Upload</h3>
+          <p class="text-gray-600 text-sm">Upload your PDF, DOCX, or TXT document</p>
+        </div>
+        <div class="bg-white p-6 rounded-xl shadow-sm text-center slide-in" style="animation-delay: 0.1s">
+          <div class="w-12 h-12 bg-purple-100 rounded-full flex items-center justify-center mx-auto mb-4">
+            <span class="text-xl font-bold text-purple-600">2</span>
+          </div>
+          <h3 class="font-semibold mb-2">AI Processing</h3>
+          <p class="text-gray-600 text-sm">AI agents break it into scenes and generate content</p>
+        </div>
+        <div class="bg-white p-6 rounded-xl shadow-sm text-center slide-in" style="animation-delay: 0.2s">
+          <div class="w-12 h-12 bg-blue-100 rounded-full flex items-center justify-center mx-auto mb-4">
+            <span class="text-xl font-bold text-blue-600">3</span>
+          </div>
+          <h3 class="font-semibold mb-2">Edit</h3>
+          <p class="text-gray-600 text-sm">Modify any scene - only affected parts regenerate</p>
+        </div>
+        <div class="bg-white p-6 rounded-xl shadow-sm text-center slide-in" style="animation-delay: 0.3s">
+          <div class="w-12 h-12 bg-green-100 rounded-full flex items-center justify-center mx-auto mb-4">
+            <span class="text-xl font-bold text-green-600">4</span>
+          </div>
+          <h3 class="font-semibold mb-2">Export</h3>
+          <p class="text-gray-600 text-sm">Download your final video</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- API Configuration Modal -->
+  <div id="configModal" class="fixed inset-0 bg-black/50 hidden items-center justify-center z-50">
+    <div class="bg-white rounded-xl p-6 max-w-md w-full mx-4">
+      <h3 class="text-xl font-bold mb-4">API Configuration</h3>
+      <p class="text-gray-600 mb-4">Enter your backend API URL:</p>
+      <input 
+        type="text" 
+        id="apiUrlInput" 
+        class="w-full p-3 border border-gray-300 rounded-lg mb-4"
+        placeholder="http://localhost:8000/api/v1"
+        value="http://localhost:8000/api/v1"
+      >
+      <div class="flex gap-3">
+        <button onclick="saveApiConfig()" class="flex-1 bg-indigo-600 text-white py-2 rounded-lg hover:bg-indigo-700">
+          Save
+        </button>
+        <button onclick="closeConfigModal()" class="flex-1 border border-gray-300 py-2 rounded-lg hover:bg-gray-50">
+          Cancel
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Footer -->
+  <footer class="bg-gray-900 text-white py-8">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 text-center">
+      <p class="text-gray-400">Agentic Video Editor - Built with FastAPI, React, and AI Agents</p>
+      <button onclick="showConfigModal()" class="mt-2 text-sm text-indigo-400 hover:text-indigo-300">
+        Configure API Connection
+      </button>
+    </div>
+  </footer>
+
+  <script>
+    // ============================================
+    // CONFIGURATION - Backend API URL
+    // ============================================
+    let API_BASE_URL = localStorage.getItem('apiUrl') || 'http://localhost:8000/api/v1';
+    
+    // ============================================
+    // STATE
+    // ============================================
+    let selectedFile = null;
+    let apiConnected = false;
+
+    // ============================================
+    // DOM ELEMENTS
+    // ============================================
+    const dropZone = document.getElementById('dropZone');
+    const fileInput = document.getElementById('fileInput');
+    const fileDisplay = document.getElementById('fileDisplay');
+    const fileName = document.getElementById('fileName');
+    const fileSize = document.getElementById('fileSize');
+    const removeFileBtn = document.getElementById('removeFile');
+    const uploadBtn = document.getElementById('uploadBtn');
+    const demoBtn = document.getElementById('demoBtn');
+    const uploadProgress = document.getElementById('uploadProgress');
+    const progressBar = document.getElementById('progressBar');
+    const progressPercent = document.getElementById('progressPercent');
+    const statusMessage = document.getElementById('statusMessage');
+    const toneSelect = document.getElementById('toneSelect');
+    const apiStatus = document.getElementById('apiStatus');
+
+    // ============================================
+    // FILE HANDLING - Fixed for Desktop browsing
+    // ============================================
+    
+    // Click to browse - CRITICAL FIX for desktop file browsing
+    dropZone.addEventListener('click', (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      fileInput.click();
+    });
+
+    // Handle keyboard activation
+    dropZone.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter' || e.key === ' ') {
+        e.preventDefault();
+        fileInput.click();
+      }
+    });
+
+    // File selected via input - THIS IS THE KEY FIX
+    fileInput.addEventListener('change', (e) => {
+      console.log('File input changed:', e.target.files);
+      if (e.target.files && e.target.files.length > 0) {
+        const file = e.target.files[0];
+        console.log('Selected file:', file.name, 'Type:', file.type, 'Size:', file.size);
+        handleFile(file);
+      } else {
+        console.log('No file selected');
+      }
+    });
+
+    // Drag and drop handlers
+    ['dragenter', 'dragover', 'dragleave', 'drop'].forEach(eventName => {
+      dropZone.addEventListener(eventName, preventDefaults, false);
+    });
+
+    function preventDefaults(e) {
+      e.preventDefault();
+      e.stopPropagation();
+    }
+
+    dropZone.addEventListener('dragenter', () => {
+      dropZone.classList.add('drag-active');
+    });
+
+    dropZone.addEventListener('dragleave', (e) => {
+      if (e.relatedTarget && !dropZone.contains(e.relatedTarget)) {
+        dropZone.classList.remove('drag-active');
+      }
+    });
+
+    dropZone.addEventListener('drop', (e) => {
+      dropZone.classList.remove('drag-active');
+      const dt = e.dataTransfer;
+      const files = dt.files;
+      if (files && files.length > 0) {
+        handleFile(files[0]);
+      }
+    });
+
+    // Handle file selection
+    function handleFile(file) {
+      console.log('Handling file:', file.name);
+      
+      // Validate file type by extension (more reliable than MIME type)
+      const validExtensions = ['.pdf', '.docx', '.txt', '.doc'];
+      const fileExtension = '.' + file.name.split('.').pop().toLowerCase();
+      
+      const isValidType = validExtensions.includes(fileExtension) ||
+        ['application/pdf', 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', 
+         'text/plain', 'application/msword'].includes(file.type);
+      
+      if (!isValidType) {
+        showStatus('Invalid file type. Please upload PDF, DOCX, or TXT files only.', 'error');
+        return;
+      }
+
+      // Validate file size (10MB)
+      const maxSize = 10 * 1024 * 1024; // 10MB
+      if (file.size > maxSize) {
+        showStatus('File too large. Maximum size is 10MB.', 'error');
+        return;
+      }
+
+      selectedFile = file;
+      displayFile(file);
+      hideStatus();
+    }
+
+    // Display selected file
+    function displayFile(file) {
+      fileName.textContent = file.name;
+      fileSize.textContent = formatFileSize(file.size);
+      fileDisplay.classList.remove('hidden');
+      uploadBtn.disabled = false;
+      dropZone.classList.add('hidden');
+    }
+
+    // Remove selected file
+    removeFileBtn.addEventListener('click', (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      selectedFile = null;
+      fileInput.value = ''; // Reset input
+      fileDisplay.classList.add('hidden');
+      uploadBtn.disabled = true;
+      dropZone.classList.remove('hidden');
+      hideStatus();
+    });
+
+    // Format file size
+    function formatFileSize(bytes) {
+      if (bytes === 0) return '0 Bytes';
+      const k = 1024;
+      const sizes = ['Bytes', 'KB', 'MB', 'GB'];
+      const i = Math.floor(Math.log(bytes) / Math.log(k));
+      return parseFloat((bytes / Math.pow(k, i)).toFixed(2)) + ' ' + sizes[i];
+    }
+
+    // ============================================
+    // UPLOAD FUNCTIONALITY
+    // ============================================
+    uploadBtn.addEventListener('click', uploadFile);
+
+    async function uploadFile() {
+      if (!selectedFile) {
+        showStatus('Please select a file first', 'error');
+        return;
+      }
+
+      if (!apiConnected) {
+        showStatus('API not connected. Please configure the backend API URL.', 'error');
+        showConfigModal();
+        return;
+      }
+
+      const formData = new FormData();
+      formData.append('file', selectedFile);
+
+      uploadBtn.disabled = true;
+      uploadProgress.classList.remove('hidden');
+      hideStatus();
+
+      try {
+        const xhr = new XMLHttpRequest();
+        
+        xhr.upload.addEventListener('progress', (e) => {
+          if (e.lengthComputable) {
+            const percent = Math.round((e.loaded / e.total) * 100);
+            progressBar.style.width = percent + '%';
+            progressPercent.textContent = percent + '%';
+          }
+        });
+
+        xhr.addEventListener('load', () => {
+          uploadProgress.classList.add('hidden');
+          
+          if (xhr.status === 200) {
+            const response = JSON.parse(xhr.responseText);
+            showStatus(`Success! Document uploaded. ID: ${response.document_id}`, 'success');
+            
+            localStorage.setItem('documentId', response.document_id);
+            localStorage.setItem('filename', response.filename);
+            localStorage.setItem('tone', toneSelect.value);
+            
+            setTimeout(() => {
+              window.location.href = '/editor.html';
+            }, 1500);
+          } else {
+            let errorMsg = 'Upload failed';
+            try {
+              const error = JSON.parse(xhr.responseText);
+              errorMsg = error.detail || error.message || `Error ${xhr.status}: Upload failed`;
+            } catch (e) {
+              errorMsg = `Error ${xhr.status}: ${xhr.statusText}`;
+            }
+            showStatus(errorMsg, 'error');
+            uploadBtn.disabled = false;
+          }
+        });
+
+        xhr.addEventListener('error', () => {
+          uploadProgress.classList.add('hidden');
+          showStatus('Network error. Please check your API configuration and ensure the backend is running.', 'error');
+          uploadBtn.disabled = false;
+        });
+
+        xhr.open('POST', `${API_BASE_URL}/upload-document`);
+        xhr.send(formData);
+
+      } catch (error) {
+        uploadProgress.classList.add('hidden');
+        showStatus('Error: ' + error.message, 'error');
+        uploadBtn.disabled = false;
+      }
+    }
+
+    // ============================================
+    // DEMO MODE
+    // ============================================
+    demoBtn.addEventListener('click', () => {
+      // Create demo data
+      const demoScenes = [
+        {
+          scene_id: 1,
+          title: "Introduction",
+          script: "Welcome to our presentation. Today we'll explore the fascinating world of AI-powered video creation.",
+          status: "video_rendered",
+          duration: 8.5
+        },
+        {
+          scene_id: 2,
+          title: "Key Features",
+          script: "Our system uses intelligent agents to break down documents, generate scripts, and create stunning visuals.",
+          status: "voice_generated",
+          duration: 12.3
+        },
+        {
+          scene_id: 3,
+          title: "How It Works",
+          script: "Simply upload your document, and our AI pipeline handles the rest - from planning to final export.",
+          status: "script_generated",
+          duration: 10.1
+        }
+      ];
+      
+      localStorage.setItem('demoMode', 'true');
+      localStorage.setItem('demoScenes', JSON.stringify(demoScenes));
+      localStorage.setItem('filename', 'Demo Document.pdf');
+      localStorage.setItem('tone', toneSelect.value);
+      
+      window.location.href = '/editor.html?demo=true';
+    });
+
+    // ============================================
+    // STATUS MESSAGES
+    // ============================================
+    function showStatus(message, type) {
+      statusMessage.classList.remove('hidden', 'bg-green-100', 'bg-red-100', 'bg-yellow-100', 'text-green-800', 'text-red-800', 'text-yellow-800');
+      statusMessage.classList.add(type === 'success' ? 'bg-green-100' : type === 'error' ? 'bg-red-100' : 'bg-yellow-100');
+      statusMessage.classList.add(type === 'success' ? 'text-green-800' : type === 'error' ? 'text-red-800' : 'text-yellow-800');
+      statusMessage.textContent = message;
+    }
+
+    function hideStatus() {
+      statusMessage.classList.add('hidden');
+    }
+
+    // ============================================
+    // API CONFIGURATION
+    // ============================================
+    function showConfigModal() {
+      document.getElementById('configModal').classList.remove('hidden');
+      document.getElementById('configModal').classList.add('flex');
+      document.getElementById('apiUrlInput').value = API_BASE_URL;
+    }
+
+    function closeConfigModal() {
+      document.getElementById('configModal').classList.add('hidden');
+      document.getElementById('configModal').classList.remove('flex');
+    }
+
+    function saveApiConfig() {
+      const newUrl = document.getElementById('apiUrlInput').value.trim();
+      if (newUrl) {
+        API_BASE_URL = newUrl;
+        localStorage.setItem('apiUrl', API_BASE_URL);
+        checkApiStatus();
+        closeConfigModal();
+        showStatus('API URL saved! Checking connection...', 'success');
+        setTimeout(hideStatus, 3000);
+      }
+    }
+
+    // ============================================
+    // API STATUS CHECK
+    // ============================================
+    async function checkApiStatus() {
+      try {
+        const controller = new AbortController();
+        const timeoutId = setTimeout(() => controller.abort(), 5000);
+        
+        const response = await fetch(`${API_BASE_URL}/health`, { 
+          method: 'GET',
+          mode: 'cors',
+          signal: controller.signal
+        });
+        
+        clearTimeout(timeoutId);
+        
+        if (response.ok) {
+          apiConnected = true;
+          apiStatus.innerHTML = '<span class="w-2 h-2 bg-green-500 rounded-full mr-2"></span>API Connected';
+          apiStatus.className = 'flex items-center text-sm text-green-600';
+        } else {
+          throw new Error('API not responding');
+        }
+      } catch (error) {
+        apiConnected = false;
+        apiStatus.innerHTML = '<span class="w-2 h-2 bg-red-500 rounded-full mr-2"></span>API Offline';
+        apiStatus.className = 'flex items-center text-sm text-red-600';
+      }
+    }
+
+    // Check API status on load
+    checkApiStatus();
+
+    // Close modal on outside click
+    document.getElementById('configModal').addEventListener('click', function(e) {
+      if (e.target === this) closeConfigModal();
+    });
+  </script>
+</body>
+</html>

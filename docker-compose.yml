@@ -1,0 +1,54 @@
+# Docker Compose for Agentic Video Editor
+# This sets up Redis and provides services configuration
+
+version: '3.8'
+
+services:
+  redis:
+    image: redis:7-alpine
+    ports:
+      - "6379:6379"
+    volumes:
+      - redis_data:/data
+    command: redis-server --appendonly yes
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  # Backend API (optional - for Docker deployment)
+  # backend:
+  #   build:
+  #     context: ./backend
+  #     dockerfile: Dockerfile
+  #   ports:
+  #     - "8000:8000"
+  #   environment:
+  #     - REDIS_URL=redis://redis:6379/0
+  #   env_file:
+  #     - ./backend/.env
+  #   volumes:
+  #     - ./storage:/app/storage
+  #   depends_on:
+  #     redis:
+  #       condition: service_healthy
+
+  # Celery Worker (optional - for Docker deployment)
+  # celery-worker:
+  #   build:
+  #     context: ./backend
+  #     dockerfile: Dockerfile
+  #   command: celery -A workers.celery_app worker --loglevel=info
+  #   environment:
+  #     - REDIS_URL=redis://redis:6379/0
+  #   env_file:
+  #     - ./backend/.env
+  #   volumes:
+  #     - ./storage:/app/storage
+  #   depends_on:
+  #     redis:
+  #       condition: service_healthy
+
+volumes:
+  redis_data:
